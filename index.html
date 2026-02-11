@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Juego de Gato</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #eee;
+      overflow: hidden;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+      letter-spacing: 2px;
+    }
+
+    #turn-indicator {
+      font-size: 1.2rem;
+      margin-bottom: 1.5rem;
+      height: 1.8rem;
+      color: #aaa;
+    }
+
+    #turn-indicator span {
+      font-weight: bold;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 120px);
+      grid-template-rows: repeat(3, 120px);
+      gap: 8px;
+    }
+
+    .cell {
+      width: 120px;
+      height: 120px;
+      background: #16213e;
+      border: 2px solid #0f3460;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      user-select: none;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #1a2a50;
+      transform: scale(1.05);
+    }
+
+    .cell.taken {
+      cursor: default;
+    }
+
+    .cell.x {
+      color: #e94560;
+    }
+
+    .cell.o {
+      color: #0ea5e9;
+    }
+
+    .cell.win {
+      animation: pulse 0.6s ease-in-out infinite alternate;
+      border-color: #fbbf24;
+      box-shadow: 0 0 20px rgba(251, 191, 36, 0.5);
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.08); }
+    }
+
+    #message {
+      margin-top: 1.5rem;
+      font-size: 1.6rem;
+      font-weight: bold;
+      height: 2rem;
+      text-align: center;
+    }
+
+    #restart-btn {
+      margin-top: 1.2rem;
+      padding: 12px 36px;
+      font-size: 1.1rem;
+      border: none;
+      border-radius: 8px;
+      background: #e94560;
+      color: #fff;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      display: none;
+    }
+
+    #restart-btn:hover {
+      background: #c7364d;
+      transform: scale(1.05);
+    }
+
+    #scoreboard {
+      margin-top: 1.5rem;
+      display: flex;
+      gap: 2rem;
+      font-size: 1.1rem;
+    }
+
+    #scoreboard div {
+      text-align: center;
+    }
+
+    #scoreboard .score {
+      font-size: 1.8rem;
+      font-weight: bold;
+    }
+
+    .player-x { color: #e94560; }
+    .player-o { color: #0ea5e9; }
+
+    /* Confetti */
+    .confetti-piece {
+      position: fixed;
+      top: -10px;
+      width: 10px;
+      height: 20px;
+      opacity: 0;
+      animation: confetti-fall linear forwards;
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    @keyframes confetti-fall {
+      0% {
+        opacity: 1;
+        transform: translateY(0) rotateZ(0deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(100vh) rotateZ(720deg);
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Juego de Gato</h1>
+  <div id="turn-indicator">Turno de: <span class="player-x">Jugador X</span></div>
+
+  <div class="board" id="board">
+    <div class="cell" data-index="0"></div>
+    <div class="cell" data-index="1"></div>
+    <div class="cell" data-index="2"></div>
+    <div class="cell" data-index="3"></div>
+    <div class="cell" data-index="4"></div>
+    <div class="cell" data-index="5"></div>
+    <div class="cell" data-index="6"></div>
+    <div class="cell" data-index="7"></div>
+    <div class="cell" data-index="8"></div>
+  </div>
+
+  <div id="message"></div>
+  <button id="restart-btn">Jugar de nuevo</button>
+
+  <div id="scoreboard">
+    <div>
+      <div class="player-x">Jugador X</div>
+      <div class="score player-x" id="score-x">0</div>
+    </div>
+    <div>
+      <div style="color:#aaa;">Empates</div>
+      <div class="score" style="color:#aaa;" id="score-draw">0</div>
+    </div>
+    <div>
+      <div class="player-o">Jugador O</div>
+      <div class="score player-o" id="score-o">0</div>
+    </div>
+  </div>
+
+  <script>
+    const board = document.getElementById('board');
+    const cells = document.querySelectorAll('.cell');
+    const message = document.getElementById('message');
+    const restartBtn = document.getElementById('restart-btn');
+    const turnIndicator = document.getElementById('turn-indicator');
+    const scoreX = document.getElementById('score-x');
+    const scoreO = document.getElementById('score-o');
+    const scoreDraw = document.getElementById('score-draw');
+
+    let currentPlayer = 'X';
+    let state = Array(9).fill(null);
+    let gameOver = false;
+    let scores = { X: 0, O: 0, draw: 0 };
+
+    const winCombos = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ];
+
+    cells.forEach(cell => {
+      cell.addEventListener('click', () => {
+        const i = parseInt(cell.dataset.index);
+        if (state[i] || gameOver) return;
+
+        state[i] = currentPlayer;
+        cell.textContent = currentPlayer;
+        cell.classList.add('taken', currentPlayer.toLowerCase());
+
+        const winCombo = checkWin();
+        if (winCombo) {
+          gameOver = true;
+          winCombo.forEach(idx => cells[idx].classList.add('win'));
+          message.textContent = `Jugador ${currentPlayer} gana!`;
+          message.style.color = currentPlayer === 'X' ? '#e94560' : '#0ea5e9';
+          scores[currentPlayer]++;
+          updateScores();
+          restartBtn.style.display = 'inline-block';
+          turnIndicator.innerHTML = '';
+          launchConfetti();
+          return;
+        }
+
+        if (state.every(c => c !== null)) {
+          gameOver = true;
+          message.textContent = 'Empate!';
+          message.style.color = '#fbbf24';
+          scores.draw++;
+          updateScores();
+          restartBtn.style.display = 'inline-block';
+          turnIndicator.innerHTML = '';
+          return;
+        }
+
+        currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+        updateTurn();
+      });
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+
+    function checkWin() {
+      for (const combo of winCombos) {
+        const [a, b, c] = combo;
+        if (state[a] && state[a] === state[b] && state[a] === state[c]) {
+          return combo;
+        }
+      }
+      return null;
+    }
+
+    function updateTurn() {
+      const cls = currentPlayer === 'X' ? 'player-x' : 'player-o';
+      turnIndicator.innerHTML = `Turno de: <span class="${cls}">Jugador ${currentPlayer}</span>`;
+    }
+
+    function updateScores() {
+      scoreX.textContent = scores.X;
+      scoreO.textContent = scores.O;
+      scoreDraw.textContent = scores.draw;
+    }
+
+    function resetGame() {
+      state = Array(9).fill(null);
+      gameOver = false;
+      currentPlayer = 'X';
+      message.textContent = '';
+      restartBtn.style.display = 'none';
+      cells.forEach(cell => {
+        cell.textContent = '';
+        cell.className = 'cell';
+      });
+      updateTurn();
+    }
+
+    function launchConfetti() {
+      const colors = ['#e94560', '#0ea5e9', '#fbbf24', '#22c55e', '#a855f7', '#f97316'];
+      const count = 120;
+
+      for (let i = 0; i < count; i++) {
+        const piece = document.createElement('div');
+        piece.classList.add('confetti-piece');
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.width = (Math.random() * 8 + 6) + 'px';
+        piece.style.height = (Math.random() * 14 + 10) + 'px';
+        piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+        piece.style.animationDuration = (Math.random() * 2 + 1.5) + 's';
+        piece.style.animationDelay = (Math.random() * 1.5) + 's';
+        document.body.appendChild(piece);
+
+        setTimeout(() => piece.remove(), 4000);
+      }
+    }
+  </script>
+</body>
+</html>
